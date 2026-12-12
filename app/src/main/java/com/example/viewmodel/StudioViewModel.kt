@@ -170,6 +170,47 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         persistProjects()
     }
 
+    fun updateTrackSettings(trackId: String, duration: Float? = null, volume: Float? = null, speed: Float? = null) {
+        val project = _currentProject.value ?: return
+        val tracks = project.tracks.map { track ->
+            if (track.id != trackId) track else track.copy(
+                duration = duration?.coerceIn(0.5f, 600f) ?: track.duration,
+                volume = volume?.coerceIn(0f, 1f) ?: track.volume,
+                speed = speed?.coerceIn(0.25f, 4f) ?: track.speed
+            )
+        }
+        val updated = project.copy(
+            tracks = tracks,
+            durationSeconds = tracks.maxOfOrNull { (it.startTime + it.duration).toInt() }?.coerceAtLeast(1) ?: 1,
+            updatedAt = System.currentTimeMillis()
+        )
+        _currentProject.value = updated
+        _projects.value = _projects.value.map { if (it.id == updated.id) updated else it }
+        persistProjects()
+    }
+
+    fun moveTrack(trackId: String, direction: Int) {
+        val project = _currentProject.value ?: return
+        val tracks = project.tracks.toMutableList()
+        val index = tracks.indexOfFirst { it.id == trackId }
+        val target = index + direction.coerceIn(-1, 1)
+        if (index < 0 || target !in tracks.indices) return
+        val item = tracks.removeAt(index)
+        tracks.add(target, item)
+        var cursor = 0f
+        val arranged = tracks.map { track ->
+            track.copy(startTime = cursor).also { cursor += it.duration }
+        }
+        val updated = project.copy(
+            tracks = arranged,
+            durationSeconds = cursor.toInt().coerceAtLeast(1),
+            updatedAt = System.currentTimeMillis()
+        )
+        _currentProject.value = updated
+        _projects.value = _projects.value.map { if (it.id == updated.id) updated else it }
+        persistProjects()
+    }
+
     fun deleteProject(projectId: String) {
         _projects.value = _projects.value.filterNot { it.id == projectId }
         if (_currentProject.value?.id == projectId) _currentProject.value = null
