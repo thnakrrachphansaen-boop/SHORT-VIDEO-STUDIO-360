@@ -214,7 +214,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 responseMimeType = "application/json"
                 responseSchema = storyboardSchema
                 maxOutputTokens = 4096
-                thinkingConfig { thinkingLevel = ThinkingLevel.LOW }
+                thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.LOW }
             }
         )
     }
