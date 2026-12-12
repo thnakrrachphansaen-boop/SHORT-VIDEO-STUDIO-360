@@ -25,13 +25,13 @@ import com.example.viewmodel.StudioViewModel
 @Composable
 fun AiTextToVideoScreen(viewModel: StudioViewModel) {
     var prompt by remember { mutableStateOf("") }
-    var selectedStyle by remember { mutableStateOf("Cinematic") }
+    var selectedStyle by remember { mutableStateOf("ภาพยนตร์") }
     var aspectRatio by remember { mutableStateOf("9:16") }
     var sceneCount by remember { mutableStateOf(4) }
 
     val aiState by viewModel.aiState.collectAsState()
 
-    val styles = listOf("Cinematic", "Realistic", "Commercial", "Anime", "3D Animation", "Documentary", "Social Media")
+    val styles = listOf("ภาพยนตร์", "สมจริง", "โฆษณา", "อนิเมะ", "แอนิเมชัน 3 มิติ", "สารคดี", "โซเชียลมีเดีย")
     val aspectRatios = listOf("9:16", "16:9", "1:1")
 
     Scaffold(
@@ -87,7 +87,7 @@ fun AiTextToVideoScreen(viewModel: StudioViewModel) {
                 colors = CardDefaults.cardColors(containerColor = StudioCard)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("สไตล์ภาพ (Visual Style)", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = StudioTextWhite)
+                    Text("รูปแบบภาพและวิดีโอ", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = StudioTextWhite)
                     Spacer(modifier = Modifier.height(10.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -177,7 +177,7 @@ fun AiTextToVideoScreen(viewModel: StudioViewModel) {
                     ) {
                         Icon(Icons.Default.Edit, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("เปิดในโปรแกรมตัดต่อ", fontWeight = FontWeight.Bold)
+                        Text("เปิดในหน้าตัดต่อวิดีโอ", fontWeight = FontWeight.Bold)
                     }
                 }
                 is AiUiState.Error -> {
