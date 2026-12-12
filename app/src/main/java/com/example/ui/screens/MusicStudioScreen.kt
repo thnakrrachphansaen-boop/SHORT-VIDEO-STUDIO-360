@@ -1,8 +1,9 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -10,10 +11,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.platform.LocalContext
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import com.example.ui.theme.*
 import com.example.viewmodel.AppScreen
 import com.example.viewmodel.StudioViewModel
@@ -21,13 +26,29 @@ import com.example.viewmodel.StudioViewModel
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MusicStudioScreen(viewModel: StudioViewModel) {
-    val musicTracks = listOf(
-        Pair("ไซเบอร์พังก์นีออนบีท", "อิเล็กทรอนิกส์ • 130 BPM"),
-        Pair("ยามเช้าอบอุ่นอะคูสติก", "โฟล์ค • 95 BPM"),
-        Pair("โลไฟบีทสำหรับทำงาน", "ชิล • 80 BPM"),
-        Pair("ดนตรีองค์กรธุรกิจสำเร็จ", "สร้างแรงบันดาลใจ • 115 BPM"),
-        Pair("ซีเนมาติกเทรลเลอร์สุดอลังการ", "ออเคสตร้า • 140 BPM")
-    )
+    var selectedAudioUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedAudioName by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            selectedAudioUri = uri
+            selectedAudioName = uri.lastPathSegment?.substringAfterLast('/') ?: "ไฟล์เสียง"
+        }
+    }
+    val audioUri = selectedAudioUri?.toString()
+    val player = remember(audioUri) {
+        audioUri?.let { value ->
+            runCatching {
+                ExoPlayer.Builder(context).build().apply {
+                    setMediaItem(MediaItem.fromUri(value))
+                    prepare()
+                }
+            }.getOrNull()
+        }
+    }
+    DisposableEffect(player) {
+        onDispose { player?.release() }
+    }
 
     Scaffold(
         topBar = {
@@ -44,53 +65,66 @@ fun MusicStudioScreen(viewModel: StudioViewModel) {
         containerColor = StudioBlack
     ) { padding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text("คลังเพลงประกอบและเสียงเอฟเฟกต์ถูกลิขสิทธิ์", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = StudioTextWhite)
-
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            Text("นำเข้าเพลงหรือเสียงที่คุณมีสิทธิ์ใช้งาน", fontWeight = FontWeight.Bold,
+                fontSize = 16.sp, color = StudioTextWhite)
+            Text("เลือกไฟล์เสียงจากอุปกรณ์เพื่อทดลองเล่น และเพิ่มเป็นแทร็กเสียงในโปรเจกต์",
+                fontSize = 13.sp, color = StudioTextGray)
+            Card(
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = StudioCard),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                items(musicTracks) { track ->
-                    Card(
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = StudioCard),
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.AudioFile, contentDescription = null, tint = StudioSecondaryCyan)
+                        Spacer(Modifier.width(10.dp))
+                        Text(if (selectedAudioName.isBlank()) "ยังไม่ได้เลือกไฟล์เสียง" else selectedAudioName,
+                            color = StudioTextWhite, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    }
+                    OutlinedButton(
+                        onClick = { picker.launch(arrayOf("audio/*")) },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Icon(Icons.Default.FolderOpen, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("เลือกไฟล์เสียงจากมือถือ")
+                    }
+                    if (player != null) {
+                        AndroidView(
+                            factory = { PlayerView(it).apply { this.player = player; useController = true } },
+                            update = { it.player = player },
+                            modifier = Modifier.fillMaxWidth().height(64.dp)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(onClick = { player.play() }, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                Text("เล่น")
+                            }
+                            OutlinedButton(onClick = { player.pause() }, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.Default.Pause, contentDescription = null)
+                                Text("หยุด")
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                selectedAudioUri?.let { viewModel.addAudioFile(it) }
+                                viewModel.navigateTo(AppScreen.VIDEO_EDITOR)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = StudioPrimaryPurple)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = {}) {
-                                    Icon(Icons.Default.PlayArrow, contentDescription = "เล่น", tint = Color(0xFF3B82F6))
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Column {
-                                    Text(track.first, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = StudioTextWhite)
-                                    Text(track.second, fontSize = 11.sp, color = StudioTextGray)
-                                }
-                            }
-                            Button(
-                                onClick = { viewModel.navigateTo(AppScreen.VIDEO_EDITOR) },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3B82F6)),
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text("เพิ่ม", fontSize = 12.sp)
-                            }
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("เพิ่มเสียงลงในไทม์ไลน์")
                         }
                     }
                 }
             }
+            Text("หมายเหตุ: รายการเพลงตัวอย่างเดิมเป็นเพียงชื่อเพลง ไม่มีไฟล์เสียงจริง จันจึงเปลี่ยนเป็นการเลือกไฟล์เสียงจริงจากเครื่อง เพื่อไม่แสดงปุ่มเล่นที่ใช้งานไม่ได้",
+                color = StudioTextGray, fontSize = 11.sp)
         }
     }
 }
