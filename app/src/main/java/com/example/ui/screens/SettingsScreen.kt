@@ -12,6 +12,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import com.example.BuildConfig
+import com.example.util.readAppCheckDebugToken
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import com.example.ui.theme.*
 import com.example.viewmodel.AppScreen
 import com.example.viewmodel.StudioViewModel
@@ -21,6 +27,9 @@ import com.example.viewmodel.StudioViewModel
 fun SettingsScreen(viewModel: StudioViewModel) {
     val cacheSize by viewModel.cacheSizeLabel.collectAsState()
     var cacheCleared by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var debugToken by remember { mutableStateOf(readAppCheckDebugToken(context)) }
+    var tokenCopied by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -52,6 +61,49 @@ fun SettingsScreen(viewModel: StudioViewModel) {
                         Badge(containerColor = Color(0xFF64748B), contentColor = Color.White) { Text("ตามการตั้งค่าแอป") }
                     }
                     Text("สถานะจะแสดงยืนยันหลังทดสอบการเชื่อมต่อจริง ไม่แสดงว่าเชื่อมต่อแล้วล่วงหน้า", fontSize = 11.sp, color = StudioTextGray)
+                }
+            }
+
+            if (BuildConfig.DEBUG) {
+                Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = StudioCard)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("เครื่องมือทดสอบ Firebase App Check", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = StudioTextWhite)
+                        Text(
+                            "ใช้สำหรับลงทะเบียนอุปกรณ์ทดสอบกับ Firebase เท่านั้น หลังจากลองสร้างสตอรี่บอร์ดอย่างน้อยหนึ่งครั้ง ให้กดรีเฟรชเพื่ออ่าน Debug Token",
+                            fontSize = 12.sp,
+                            color = StudioTextGray
+                        )
+                        Text(
+                            debugToken ?: "ยังไม่พบ Debug Token — กลับไปลองสร้างสตอรี่บอร์ดหนึ่งครั้ง แล้วกลับมากดรีเฟรช",
+                            color = StudioTextWhite,
+                            fontSize = 12.sp
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    debugToken = readAppCheckDebugToken(context)
+                                    tokenCopied = false
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = StudioDarkSurface),
+                                shape = RoundedCornerShape(10.dp)
+                            ) { Text("รีเฟรช Token", color = StudioTextWhite) }
+                            Button(
+                                onClick = {
+                                    debugToken?.let { value ->
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("Firebase App Check Debug Token", value))
+                                        tokenCopied = true
+                                    }
+                                },
+                                enabled = !debugToken.isNullOrBlank(),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                                shape = RoundedCornerShape(10.dp)
+                            ) { Text("คัดลอก Token", color = Color.White) }
+                        }
+                        if (tokenCopied) {
+                            Text("คัดลอกแล้ว — อย่าส่ง Token ลง GitHub หรือโพสต์สาธารณะ", color = Color(0xFF10B981), fontSize = 12.sp)
+                        }
+                    }
                 }
             }
 
