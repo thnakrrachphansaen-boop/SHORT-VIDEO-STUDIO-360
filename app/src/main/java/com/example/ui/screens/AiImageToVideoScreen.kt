@@ -22,8 +22,8 @@ import com.example.viewmodel.StudioViewModel
 @Composable
 fun AiImageToVideoScreen(viewModel: StudioViewModel) {
     var motionPrompt by remember { mutableStateOf("") }
-    var selectedMotion by remember { mutableStateOf("Cinematic Motion") }
-    val motions = listOf("Zoom In", "Zoom Out", "Pan Left", "Pan Right", "Cinematic Motion", "Background Animation")
+    var selectedMotion by remember { mutableStateOf("เคลื่อนไหวแบบภาพยนตร์") }
+    val motions = listOf("ซูมเข้า", "ซูมออก", "เลื่อนกล้องไปซ้าย", "เลื่อนกล้องไปขวา", "เคลื่อนไหวแบบภาพยนตร์", "ทำให้ฉากหลังเคลื่อนไหว")
 
     Scaffold(
         topBar = {
@@ -79,7 +79,7 @@ fun AiImageToVideoScreen(viewModel: StudioViewModel) {
                 colors = CardDefaults.cardColors(containerColor = StudioCard)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("การเคลื่อนไหวของกล้อง", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = StudioTextWhite)
+                    Text("รูปแบบการเคลื่อนกล้อง", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = StudioTextWhite)
                     Spacer(modifier = Modifier.height(10.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -107,12 +107,12 @@ fun AiImageToVideoScreen(viewModel: StudioViewModel) {
                 colors = CardDefaults.cardColors(containerColor = StudioCard)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("รายละเอียดการเคลื่อนไหว (Prompt)", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = StudioTextWhite)
+                    Text("อธิบายการเคลื่อนไหวที่ต้องการ", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = StudioTextWhite)
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = motionPrompt,
                         onValueChange = { motionPrompt = it },
-                        placeholder = { Text("อธิบายรายละเอียดการเคลื่อนไหวที่ต้องการ...", color = StudioTextGray) },
+                        placeholder = { Text("บอกลักษณะการเคลื่อนไหวที่ต้องการ เช่น ซูมเข้าอย่างช้า ๆ หรือเลื่อนกล้องไปทางซ้าย...", color = StudioTextGray) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(100.dp),
