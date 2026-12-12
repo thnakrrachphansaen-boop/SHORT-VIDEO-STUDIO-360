@@ -64,3 +64,16 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         Log.e(TAG, "Failed to configure Firebase App Check", e)
     }
 }
+
+/** Returns the locally generated App Check debug token for display in debug builds only. */
+fun readAppCheckDebugToken(context: Context): String? {
+    if (!BuildConfig.DEBUG) return null
+    val firebaseApp = FirebaseApp.getApps(context).firstOrNull()
+        ?: FirebaseApp.initializeApp(context)
+        ?: return null
+    val prefs = context.getSharedPreferences(
+        "$DEBUG_STORE_PREFIX${firebaseApp.persistenceKey}",
+        Context.MODE_PRIVATE
+    )
+    return prefs.getString(DEBUG_SECRET_KEY, null)?.takeIf { it.isNotBlank() }
+}
