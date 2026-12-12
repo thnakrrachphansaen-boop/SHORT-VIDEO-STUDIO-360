@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.*
+import com.example.viewmodel.AiUiState
 import com.example.viewmodel.AppScreen
 import com.example.viewmodel.StudioViewModel
 
@@ -27,6 +28,7 @@ fun ExportCenterScreen(viewModel: StudioViewModel) {
 
     val isExporting by viewModel.isExporting.collectAsState()
     val exportProgress by viewModel.exportProgress.collectAsState()
+    val aiState by viewModel.aiState.collectAsState()
 
     Scaffold(
         topBar = {
@@ -101,7 +103,7 @@ fun ExportCenterScreen(viewModel: StudioViewModel) {
                 }
             }
 
-            if (isExporting) {
+            if (aiState is AiUiState.Error) {\n                Card(\n                    shape = RoundedCornerShape(12.dp),\n                    colors = CardDefaults.cardColors(containerColor = StudioCard)\n                ) {\n                    Text(\n                        (aiState as AiUiState.Error).message,\n                        modifier = Modifier.padding(14.dp),\n                        color = StudioTextWhite,\n                        fontSize = 13.sp\n                    )\n                }\n            }\n\n            if (isExporting) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
