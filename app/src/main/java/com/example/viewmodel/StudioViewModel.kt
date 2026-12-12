@@ -1,6 +1,9 @@
 package com.example.viewmodel
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -95,6 +98,76 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         persistProjects()
         _currentProject.value = newProject
         navigateTo(AppScreen.VIDEO_EDITOR)
+    }
+
+    fun addMediaFiles(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val context = getApplication<Application>()
+        val importedTracks = uris.mapNotNull { uri ->
+            try {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                val mimeType = context.contentResolver.getType(uri).orEmpty()
+                val type = when {
+                    mimeType.startsWith("video/") -> TrackType.VIDEO
+                    mimeType.startsWith("image/") -> TrackType.IMAGE
+                    else -> null
+                } ?: return@mapNotNull null
+                val displayName = context.contentResolver.query(
+                    uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Media"
+                TrackItem(trackType = type, name = displayName, startTime = 0f, duration = 5f, uri = uri.toString())
+            } catch (error: Exception) {
+                Log.e(TAG, "Unable to import media: $uri", error)
+                null
+            }
+        }
+        if (importedTracks.isEmpty()) {
+            _aiState.value = AiUiState.Error("ไม่พบไฟล์ภาพหรือวิดีโอที่รองรับ")
+            return
+        }
+        val existing = _currentProject.value
+        val project = if (existing == null) {
+            Project(
+                title = "โปรเจกต์ใหม่", description = "นำเข้าไฟล์จากอุปกรณ์",
+                tracks = importedTracks,
+                durationSeconds = importedTracks.sumOf { it.duration.toInt() }.coerceAtLeast(1),
+                thumbnailUri = importedTracks.firstOrNull { it.trackType == TrackType.IMAGE }?.uri.orEmpty()
+            )
+        } else {
+            val baseTime = existing.tracks.sumOf { it.duration.toDouble() }.toFloat()
+            val mergedTracks = existing.tracks + importedTracks.mapIndexed { index, track ->
+                track.copy(startTime = baseTime + index * 5f)
+            }
+            existing.copy(
+                tracks = mergedTracks,
+                durationSeconds = mergedTracks.sumOf { it.duration.toInt() }.coerceAtLeast(1),
+                thumbnailUri = existing.thumbnailUri.ifBlank {
+                    importedTracks.firstOrNull { it.trackType == TrackType.IMAGE }?.uri.orEmpty()
+                },
+                updatedAt = System.currentTimeMillis()
+            )
+        }
+        _projects.value = listOf(project) + _projects.value.filterNot { it.id == project.id }
+        _currentProject.value = project
+        persistProjects()
+        _aiState.value = AiUiState.Success("นำเข้าไฟล์สื่อ ${importedTracks.size} รายการแล้ว")
+    }
+
+    fun removeTrack(trackId: String) {
+        val project = _currentProject.value ?: return
+        val tracks = project.tracks.filterNot { it.id == trackId }
+        val updated = project.copy(
+            tracks = tracks,
+            durationSeconds = tracks.sumOf { it.duration.toInt() }.coerceAtLeast(1),
+            updatedAt = System.currentTimeMillis()
+        )
+        _currentProject.value = updated
+        _projects.value = _projects.value.map { if (it.id == updated.id) updated else it }
+        persistProjects()
     }
 
     fun deleteProject(projectId: String) {
