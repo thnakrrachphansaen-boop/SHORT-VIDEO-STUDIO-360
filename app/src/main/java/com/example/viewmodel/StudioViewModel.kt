@@ -157,6 +157,41 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _aiState.value = AiUiState.Success("นำเข้าไฟล์สื่อ ${importedTracks.size} รายการแล้ว")
     }
 
+    fun addAudioFile(uri: Uri) {
+        val context = getApplication<Application>()
+        try {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (error: Exception) {
+            Log.w(TAG, "Audio URI permission could not be persisted: $uri", error)
+        }
+        val displayName = context.contentResolver.query(
+            uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Audio"
+        val audioTrack = TrackItem(
+            trackType = TrackType.MUSIC,
+            name = displayName,
+            startTime = _currentProject.value?.tracks?.sumOf { it.duration.toDouble() }?.toFloat() ?: 0f,
+            duration = 5f,
+            uri = uri.toString()
+        )
+        val existing = _currentProject.value
+        val project = if (existing == null) {
+            Project(title = "โปรเจกต์ใหม่", description = "นำเข้าเสียงประกอบ", tracks = listOf(audioTrack))
+        } else {
+            existing.copy(
+                tracks = existing.tracks + audioTrack,
+                durationSeconds = (audioTrack.startTime + audioTrack.duration).toInt().coerceAtLeast(1),
+                updatedAt = System.currentTimeMillis()
+            )
+        }
+        _currentProject.value = project
+        _projects.value = listOf(project) + _projects.value.filterNot { it.id == project.id }
+        persistProjects()
+        _aiState.value = AiUiState.Success("เพิ่มไฟล์เสียงลงในไทม์ไลน์แล้ว: $displayName")
+    }
+
     fun removeTrack(trackId: String) {
         val project = _currentProject.value ?: return
         val tracks = project.tracks.filterNot { it.id == trackId }
