@@ -248,7 +248,7 @@ fun TimelineTrackRow(
                 Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(track.name, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = StudioTextWhite, maxLines = 1)
-                    Text("${track.trackType.name} • ${"%.1f".format(track.duration)}s",
+                    Text("${when (track.trackType) { TrackType.VIDEO -> "วิดีโอ"; TrackType.IMAGE -> "รูปภาพ"; TrackType.MUSIC -> "เพลง"; TrackType.SFX -> "เสียงเอฟเฟกต์"; TrackType.VOICE -> "เสียงพากย์"; TrackType.TEXT -> "ข้อความ" }} • ${"%.1f".format(track.duration)} วินาที",
                         fontSize = 10.sp, color = StudioTextGray)
                 }
             }
@@ -293,7 +293,7 @@ private fun TrackSettingsPanel(
             Text("ความเร็ว: ${"%.2f".format(speed)}x", color = StudioTextGray, fontSize = 11.sp)
             Slider(value = speed, onValueChange = { speed = it },
                 onValueChangeFinished = { onSpeed(speed) }, valueRange = 0.25f..4f)
-            Text("การปรับเสียงและความเร็วมีผลกับตัวอย่างวิดีโอที่เลือก ส่วนการเรนเดอร์หลายคลิปจะทำในขั้นตอนส่งออก",
+            Text("การปรับระดับเสียงและความเร็วมีผลกับวิดีโอตัวอย่างที่เลือก ส่วนการประมวลผลวิดีโอหลายคลิปจะอยู่ในขั้นตอนส่งออก",
                 color = StudioTextGray, fontSize = 10.sp)
         }
     }
