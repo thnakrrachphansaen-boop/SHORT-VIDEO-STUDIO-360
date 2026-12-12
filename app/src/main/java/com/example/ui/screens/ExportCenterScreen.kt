@@ -103,7 +103,21 @@ fun ExportCenterScreen(viewModel: StudioViewModel) {
                 }
             }
 
-            if (aiState is AiUiState.Error) {\n                Card(\n                    shape = RoundedCornerShape(12.dp),\n                    colors = CardDefaults.cardColors(containerColor = StudioCard)\n                ) {\n                    Text(\n                        (aiState as AiUiState.Error).message,\n                        modifier = Modifier.padding(14.dp),\n                        color = StudioTextWhite,\n                        fontSize = 13.sp\n                    )\n                }\n            }\n\n            if (isExporting) {
+            if (aiState is AiUiState.Error) {
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = StudioCard)
+                ) {
+                    Text(
+                        (aiState as AiUiState.Error).message,
+                        modifier = Modifier.padding(14.dp),
+                        color = StudioTextWhite,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+
+            if (isExporting) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
