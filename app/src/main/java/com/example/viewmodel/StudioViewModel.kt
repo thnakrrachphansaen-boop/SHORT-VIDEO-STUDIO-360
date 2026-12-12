@@ -90,8 +90,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             aspectRatio = aspectRatio,
             scenes = listOf(Scene(sceneNumber = 1, prompt = description.ifEmpty { "Opening hook scene" }, duration = 4f)),
             tracks = listOf(
-                TrackItem(trackType = TrackType.VIDEO, name = "Main Video Clip", duration = 4f),
-                TrackItem(trackType = TrackType.MUSIC, name = "Background Beat", duration = 4f)
+                TrackItem(trackType = TrackType.VIDEO, name = "คลิปวิดีโอหลัก", duration = 4f),
+                TrackItem(trackType = TrackType.MUSIC, name = "เพลงประกอบ", duration = 4f)
             )
         )
         _projects.value = listOf(newProject) + _projects.value
@@ -118,7 +118,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
                 )?.use { cursor ->
                     if (cursor.moveToFirst()) cursor.getString(0) else null
-                } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Media"
+                } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "ไฟล์สื่อ"
                 TrackItem(trackType = type, name = displayName, startTime = 0f, duration = 5f, uri = uri.toString())
             } catch (error: Exception) {
                 Log.e(TAG, "Unable to import media: $uri", error)
@@ -168,7 +168,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
         )?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
-        } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Audio"
+        } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "ไฟล์เสียง"
         val audioTrack = TrackItem(
             trackType = TrackType.MUSIC,
             name = displayName,
@@ -330,11 +330,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
                 Project(
-                    id = item.optString("id"), title = item.optString("title", "Untitled project"),
+                    id = item.optString("id"), title = item.optString("title", "โปรเจกต์ไม่มีชื่อ"),
                     description = item.optString("description"), aspectRatio = item.optString("aspectRatio", "9:16"),
                     createdAt = item.optLong("createdAt", System.currentTimeMillis()),
                     updatedAt = item.optLong("updatedAt", System.currentTimeMillis()),
-                    durationSeconds = item.optInt("durationSeconds", 15), status = item.optString("status", "Draft"),
+                    durationSeconds = item.optInt("durationSeconds", 15), status = item.optString("status", "ฉบับร่าง"),
                     scenes = scenes, tracks = tracks, thumbnailUri = item.optString("thumbnailUri")
                 )
             }
@@ -373,11 +373,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             _aiState.value = AiUiState.Loading
             try {
                 val response = storyboardModel.generateContent(
-                    "Create a professional video storyboard for topic: '$topic' in '$style' style with exactly $numScenes scenes."
+                    "สร้างสตอรี่บอร์ดวิดีโอภาษาไทยอย่างมืออาชีพ หัวข้อ: '$topic' รูปแบบ: '$style' จำนวนทั้งหมด $numScenes ฉากพอดี กรุณาเขียนชื่อโครงการ คำอธิบายภาพ และบทบรรยายเสียงเป็นภาษาไทยทั้งหมด ยกเว้นชื่อเฉพาะหรือคำทางเทคนิคที่จำเป็น"
                 )
                 val jsonText = response.text.orEmpty()
                 if (jsonText.isBlank()) {
-                    _aiState.value = AiUiState.Error("AI returned empty response.")
+                    _aiState.value = AiUiState.Error("AI ไม่ได้ส่งผลลัพธ์กลับมา กรุณาลองอีกครั้ง")
                     return@launch
                 }
                 val jsonObject = JSONObject(jsonText)
@@ -387,7 +387,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     val item = sceneArray.getJSONObject(i)
                     scenes.add(Scene(
                         sceneNumber = item.optInt("sceneNumber", i + 1),
-                        prompt = item.optString("prompt", "Scene ${i + 1}"),
+                        prompt = item.optString("prompt", "ฉากที่ ${i + 1}"),
                         duration = item.optDouble("duration", 4.0).toFloat(),
                         voiceText = item.optString("voiceText"), style = style
                     ))
@@ -395,17 +395,17 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 val project = Project(
                     title = jsonObject.optString("title", topic), description = topic, scenes = scenes,
                     tracks = scenes.mapIndexed { index, scene ->
-                        TrackItem(trackType = TrackType.VIDEO, name = "Scene ${index + 1} Clip",
+                        TrackItem(trackType = TrackType.VIDEO, name = "คลิปฉากที่ ${index + 1}",
                             startTime = index * 4f, duration = scene.duration)
                     }
                 )
                 _projects.value = listOf(project) + _projects.value
                 persistProjects()
                 _currentProject.value = project
-                _aiState.value = AiUiState.Success("Successfully generated AI Storyboard with ${scenes.size} scenes!", jsonObject)
+                _aiState.value = AiUiState.Success("สร้างสตอรี่บอร์ดภาษาไทยเรียบร้อยแล้ว ${scenes.size} ฉาก", jsonObject)
             } catch (error: Exception) {
                 Log.e(TAG, "AI Storyboard generation failed", error)
-                _aiState.value = AiUiState.Error(error.localizedMessage ?: "Failed to generate storyboard.")
+                _aiState.value = AiUiState.Error("ไม่สามารถสร้างสตอรี่บอร์ดได้: ${error.localizedMessage ?: "กรุณาลองอีกครั้ง"}")
             }
         }
     }
@@ -415,10 +415,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             _aiState.value = AiUiState.Loading
             try {
                 val model = Firebase.ai.generativeModel(modelName = "gemini-3.5-flash-lite")
-                val response = model.generateContent("Analyze and polish this voiceover script for emotional impact ($voiceStyle style): $text")
-                _aiState.value = AiUiState.Success("Voice script refined: ${response.text ?: text}")
+                val response = model.generateContent("ช่วยปรับบทพากย์ภาษาไทยนี้ให้ลื่นไหล น่าฟัง และสื่ออารมณ์ตามรูปแบบ $voiceStyle โดยคงความหมายเดิมไว้ และตอบกลับเป็นภาษาไทยเท่านั้น: $text")
+                _aiState.value = AiUiState.Success("ปรับบทพากย์ภาษาไทยเรียบร้อยแล้ว: ${response.text ?: text}")
             } catch (error: Exception) {
-                _aiState.value = AiUiState.Error(error.localizedMessage ?: "Voice generation failed.")
+                _aiState.value = AiUiState.Error("ไม่สามารถปรับบทพากย์ได้: ${error.localizedMessage ?: "กรุณาลองอีกครั้ง"}")
             }
         }
     }
