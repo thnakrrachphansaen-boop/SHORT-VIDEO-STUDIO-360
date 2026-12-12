@@ -1,7 +1,8 @@
 package com.example.viewmodel
 
+import android.app.Application
 import android.util.Log
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.model.AdTemplate
 import com.example.model.Project
@@ -9,7 +10,6 @@ import com.example.model.Scene
 import com.example.model.TrackItem
 import com.example.model.TrackType
 import com.google.firebase.Firebase
-import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.ThinkingLevel
@@ -19,9 +19,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.util.Locale
 
 private const val TAG = "StudioViewModel"
+private const val PREFS_NAME = "short_video_studio"
+private const val PROJECTS_KEY = "saved_projects"
 
 sealed interface AiUiState {
     data object Idle : AiUiState
@@ -32,45 +37,19 @@ sealed interface AiUiState {
 }
 
 enum class AppScreen {
-    DASHBOARD,
-    NEW_PROJECT,
-    AI_TEXT_TO_VIDEO,
-    AI_IMAGE_TO_VIDEO,
-    VIDEO_EDITOR,
-    AI_VOICE_STUDIO,
-    AUTO_CAPTION,
-    MUSIC_STUDIO,
-    AD_TEMPLATES,
-    MY_PROJECTS,
-    EXPORT_CENTER,
-    SETTINGS
+    DASHBOARD, NEW_PROJECT, AI_TEXT_TO_VIDEO, AI_IMAGE_TO_VIDEO, VIDEO_EDITOR,
+    AI_VOICE_STUDIO, AUTO_CAPTION, MUSIC_STUDIO, AD_TEMPLATES, MY_PROJECTS,
+    EXPORT_CENTER, SETTINGS
 }
 
-class StudioViewModel : ViewModel() {
+class StudioViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val preferences = application.getSharedPreferences(PREFS_NAME, Application.MODE_PRIVATE)
 
     private val _currentScreen = MutableStateFlow(AppScreen.DASHBOARD)
     val currentScreen: StateFlow<AppScreen> = _currentScreen.asStateFlow()
 
-    private val _projects = MutableStateFlow<List<Project>>(
-        listOf(
-            Project(
-                title = "Cyberpunk City Trailer",
-                description = "High-octane neon futuristic city showcase",
-                aspectRatio = "9:16",
-                status = "Completed",
-                durationSeconds = 12,
-                thumbnailUri = "https://images.unsplash.com/photo-1518709268805-4e9042af9f23"
-            ),
-            Project(
-                title = "Organic Coffee Promo",
-                description = "Warm artisan coffee brewing morning commercial",
-                aspectRatio = "16:9",
-                status = "Draft",
-                durationSeconds = 20,
-                thumbnailUri = "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085"
-            )
-        )
-    )
+    private val _projects = MutableStateFlow(loadProjects())
     val projects: StateFlow<List<Project>> = _projects.asStateFlow()
 
     private val _currentProject = MutableStateFlow<Project?>(null)
@@ -85,7 +64,9 @@ class StudioViewModel : ViewModel() {
     private val _isExporting = MutableStateFlow(false)
     val isExporting: StateFlow<Boolean> = _isExporting.asStateFlow()
 
-    // Ad Templates list
+    private val _cacheSizeLabel = MutableStateFlow(formatBytes(directorySize(getApplication<Application>().cacheDir)))
+    val cacheSizeLabel: StateFlow<String> = _cacheSizeLabel.asStateFlow()
+
     val adTemplates = listOf(
         AdTemplate("1", "Product Launch 360", "Product", "Dynamic showcase for new gadgets & e-commerce items", "Amazing new wireless earbuds with active noise cancellation and sleek metal finish", 4),
         AdTemplate("2", "Café & Bakery Promo", "Restaurant", "Warm cozy morning aesthetic for coffee shops and eateries", "Fresh artisan croissants and single-origin pour-over coffee in a sunlit café", 3),
@@ -94,47 +75,135 @@ class StudioViewModel : ViewModel() {
         AdTemplate("5", "App & SaaS Explainer", "Technology", "Clean futuristic software feature demonstration", "Sleek mobile app interface with intuitive gesture animations", 4)
     )
 
-    fun navigateTo(screen: AppScreen) {
-        _currentScreen.value = screen
-    }
+    init { refreshCacheSize() }
 
-    fun selectProject(project: Project?) {
-        _currentProject.value = project
-    }
+    fun navigateTo(screen: AppScreen) { _currentScreen.value = screen }
+    fun selectProject(project: Project?) { _currentProject.value = project }
 
     fun createNewProject(title: String, description: String, aspectRatio: String) {
-        val newProj = Project(
+        val newProject = Project(
             title = title,
             description = description,
             aspectRatio = aspectRatio,
-            scenes = listOf(
-                Scene(sceneNumber = 1, prompt = description.ifEmpty { "Opening hook scene" }, duration = 4.0f)
-            ),
+            scenes = listOf(Scene(sceneNumber = 1, prompt = description.ifEmpty { "Opening hook scene" }, duration = 4f)),
             tracks = listOf(
-                TrackItem(trackType = TrackType.VIDEO, name = "Main Video Clip", duration = 4.0f),
-                TrackItem(trackType = TrackType.MUSIC, name = "Background Beat", duration = 4.0f)
+                TrackItem(trackType = TrackType.VIDEO, name = "Main Video Clip", duration = 4f),
+                TrackItem(trackType = TrackType.MUSIC, name = "Background Beat", duration = 4f)
             )
         )
-        _projects.value = listOf(newProj) + _projects.value
-        _currentProject.value = newProj
+        _projects.value = listOf(newProject) + _projects.value
+        persistProjects()
+        _currentProject.value = newProject
         navigateTo(AppScreen.VIDEO_EDITOR)
     }
 
-    // AI Storyboard Generation via Firebase AI Logic (Structured JSON responseSchema)
+    fun deleteProject(projectId: String) {
+        _projects.value = _projects.value.filterNot { it.id == projectId }
+        if (_currentProject.value?.id == projectId) _currentProject.value = null
+        persistProjects()
+    }
+
+    fun clearMediaCache() {
+        val cacheDirectory = getApplication<Application>().cacheDir
+        cacheDirectory.listFiles()?.forEach { it.deleteRecursively() }
+        refreshCacheSize()
+    }
+
+    private fun refreshCacheSize() {
+        _cacheSizeLabel.value = formatBytes(directorySize(getApplication<Application>().cacheDir))
+    }
+
+    private fun directorySize(file: File): Long =
+        if (file.isFile) file.length() else file.listFiles()?.sumOf { directorySize(it) } ?: 0L
+
+    private fun formatBytes(bytes: Long): String = when {
+        bytes < 1024 -> "$bytes B"
+        bytes < 1024 * 1024 -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
+        else -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+    }
+
+    private fun persistProjects() {
+        val array = JSONArray()
+        _projects.value.forEach { project ->
+            val scenes = JSONArray()
+            project.scenes.forEach { scene ->
+                scenes.put(JSONObject().apply {
+                    put("id", scene.id); put("sceneNumber", scene.sceneNumber)
+                    put("prompt", scene.prompt); put("duration", scene.duration.toDouble())
+                    put("imageUri", scene.imageUri); put("voiceText", scene.voiceText); put("style", scene.style)
+                })
+            }
+            val tracks = JSONArray()
+            project.tracks.forEach { track ->
+                tracks.put(JSONObject().apply {
+                    put("id", track.id); put("trackType", track.trackType.name); put("name", track.name)
+                    put("startTime", track.startTime.toDouble()); put("duration", track.duration.toDouble())
+                    put("uri", track.uri); put("volume", track.volume.toDouble()); put("speed", track.speed.toDouble())
+                })
+            }
+            array.put(JSONObject().apply {
+                put("id", project.id); put("title", project.title); put("description", project.description)
+                put("aspectRatio", project.aspectRatio); put("createdAt", project.createdAt)
+                put("updatedAt", project.updatedAt); put("durationSeconds", project.durationSeconds)
+                put("status", project.status); put("thumbnailUri", project.thumbnailUri)
+                put("scenes", scenes); put("tracks", tracks)
+            })
+        }
+        preferences.edit().putString(PROJECTS_KEY, array.toString()).apply()
+    }
+
+    private fun loadProjects(): List<Project> {
+        val saved = preferences.getString(PROJECTS_KEY, null) ?: return emptyList()
+        return try {
+            val array = JSONArray(saved)
+            (0 until array.length()).map { index ->
+                val item = array.getJSONObject(index)
+                val scenesJson = item.optJSONArray("scenes") ?: JSONArray()
+                val tracksJson = item.optJSONArray("tracks") ?: JSONArray()
+                val scenes = (0 until scenesJson.length()).map { sceneIndex ->
+                    val scene = scenesJson.getJSONObject(sceneIndex)
+                    Scene(
+                        id = scene.optString("id"), sceneNumber = scene.optInt("sceneNumber", sceneIndex + 1),
+                        prompt = scene.optString("prompt"), duration = scene.optDouble("duration", 3.0).toFloat(),
+                        imageUri = scene.optString("imageUri"), voiceText = scene.optString("voiceText"),
+                        style = scene.optString("style", "Cinematic")
+                    )
+                }
+                val tracks = (0 until tracksJson.length()).mapNotNull { trackIndex ->
+                    val track = tracksJson.getJSONObject(trackIndex)
+                    val type = runCatching { TrackType.valueOf(track.optString("trackType")) }.getOrNull()
+                        ?: return@mapNotNull null
+                    TrackItem(
+                        id = track.optString("id"), trackType = type, name = track.optString("name"),
+                        startTime = track.optDouble("startTime").toFloat(), duration = track.optDouble("duration", 5.0).toFloat(),
+                        uri = track.optString("uri"), volume = track.optDouble("volume", 1.0).toFloat(),
+                        speed = track.optDouble("speed", 1.0).toFloat()
+                    )
+                }
+                Project(
+                    id = item.optString("id"), title = item.optString("title", "Untitled project"),
+                    description = item.optString("description"), aspectRatio = item.optString("aspectRatio", "9:16"),
+                    createdAt = item.optLong("createdAt", System.currentTimeMillis()),
+                    updatedAt = item.optLong("updatedAt", System.currentTimeMillis()),
+                    durationSeconds = item.optInt("durationSeconds", 15), status = item.optString("status", "Draft"),
+                    scenes = scenes, tracks = tracks, thumbnailUri = item.optString("thumbnailUri")
+                )
+            }
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to restore saved projects", error)
+            emptyList()
+        }
+    }
+
     private val storyboardSchema = Schema.obj(
         properties = mapOf(
             "title" to Schema.string(description = "Video project title"),
-            "scenes" to Schema.array(
-                items = Schema.obj(
-                    properties = mapOf(
-                        "sceneNumber" to Schema.integer(description = "Scene sequence number"),
-                        "prompt" to Schema.string(description = "Visual description prompt for video generation"),
-                        "duration" to Schema.double(description = "Scene duration in seconds"),
-                        "voiceText" to Schema.string(description = "Voiceover narration script for this scene")
-                    )
-                ),
-                description = "List of storyboard scenes"
-            )
+            "scenes" to Schema.array(items = Schema.obj(properties = mapOf(
+                "sceneNumber" to Schema.integer(description = "Scene sequence number"),
+                "prompt" to Schema.string(description = "Visual description prompt for video generation"),
+                "duration" to Schema.double(description = "Scene duration in seconds"),
+                "voiceText" to Schema.string(description = "Voiceover narration script for this scene")
+            )), description = "List of storyboard scenes")
         )
     )
 
@@ -145,9 +214,7 @@ class StudioViewModel : ViewModel() {
                 responseMimeType = "application/json"
                 responseSchema = storyboardSchema
                 maxOutputTokens = 4096
-                thinkingConfig = thinkingConfig {
-                    thinkingLevel = ThinkingLevel.LOW
-                }
+                thinkingConfig { thinkingLevel = ThinkingLevel.LOW }
             }
         )
     }
@@ -156,48 +223,40 @@ class StudioViewModel : ViewModel() {
         viewModelScope.launch {
             _aiState.value = AiUiState.Loading
             try {
-                val prompt = "Create a professional video storyboard for topic: '$topic' in '$style' style with exactly $numScenes scenes."
-                val response = storyboardModel.generateContent(prompt)
+                val response = storyboardModel.generateContent(
+                    "Create a professional video storyboard for topic: '$topic' in '$style' style with exactly $numScenes scenes."
+                )
                 val jsonText = response.text.orEmpty()
-                if (jsonText.isNotBlank()) {
-                    val jsonObj = JSONObject(jsonText)
-                    val scenesArray = jsonObj.optJSONArray("scenes")
-                    val scenesList = mutableListOf<Scene>()
-                    if (scenesArray != null) {
-                        for (i in 0 until scenesArray.length()) {
-                            val obj = scenesArray.getJSONObject(i)
-                            scenesList.add(
-                                Scene(
-                                    sceneNumber = obj.optInt(
-                                        "sceneNumber",
-                                        i + 1
-                                    ),
-                                    prompt = obj.optString("prompt", "Scene ${i + 1}"),
-                                    duration = obj.optDouble("duration", 4.0).toFloat(),
-                                    voiceText = obj.optString("voiceText", ""),
-                                    style = style
-                                )
-                            )
-                        }
-                    }
-
-                    val proj = Project(
-                        title = jsonObj.optString("title", topic),
-                        description = topic,
-                        scenes = scenesList,
-                        tracks = scenesList.mapIndexed { idx, s ->
-                            TrackItem(trackType = TrackType.VIDEO, name = "Scene ${idx + 1} Clip", startTime = idx * 4f, duration = s.duration)
-                        }
-                    )
-                    _projects.value = listOf(proj) + _projects.value
-                    _currentProject.value = proj
-                    _aiState.value = AiUiState.Success("Successfully generated AI Storyboard with ${scenesList.size} scenes!", jsonObj)
-                } else {
+                if (jsonText.isBlank()) {
                     _aiState.value = AiUiState.Error("AI returned empty response.")
+                    return@launch
                 }
-            } catch (e: Exception) {
-                Log.e(TAG, "AI Storyboard generation failed", e)
-                _aiState.value = AiUiState.Error(e.localizedMessage ?: "Failed to generate storyboard.")
+                val jsonObject = JSONObject(jsonText)
+                val sceneArray = jsonObject.optJSONArray("scenes")
+                val scenes = mutableListOf<Scene>()
+                if (sceneArray != null) for (i in 0 until sceneArray.length()) {
+                    val item = sceneArray.getJSONObject(i)
+                    scenes.add(Scene(
+                        sceneNumber = item.optInt("sceneNumber", i + 1),
+                        prompt = item.optString("prompt", "Scene ${i + 1}"),
+                        duration = item.optDouble("duration", 4.0).toFloat(),
+                        voiceText = item.optString("voiceText"), style = style
+                    ))
+                }
+                val project = Project(
+                    title = jsonObject.optString("title", topic), description = topic, scenes = scenes,
+                    tracks = scenes.mapIndexed { index, scene ->
+                        TrackItem(trackType = TrackType.VIDEO, name = "Scene ${index + 1} Clip",
+                            startTime = index * 4f, duration = scene.duration)
+                    }
+                )
+                _projects.value = listOf(project) + _projects.value
+                persistProjects()
+                _currentProject.value = project
+                _aiState.value = AiUiState.Success("Successfully generated AI Storyboard with ${scenes.size} scenes!", jsonObject)
+            } catch (error: Exception) {
+                Log.e(TAG, "AI Storyboard generation failed", error)
+                _aiState.value = AiUiState.Error(error.localizedMessage ?: "Failed to generate storyboard.")
             }
         }
     }
@@ -208,24 +267,15 @@ class StudioViewModel : ViewModel() {
             try {
                 val model = Firebase.ai.generativeModel(modelName = "gemini-3.5-flash-lite")
                 val response = model.generateContent("Analyze and polish this voiceover script for emotional impact ($voiceStyle style): $text")
-                val polished = response.text ?: text
-                _aiState.value = AiUiState.Success("Voice script refined: $polished")
-            } catch (e: Exception) {
-                _aiState.value = AiUiState.Error(e.localizedMessage ?: "Voice generation failed.")
+                _aiState.value = AiUiState.Success("Voice script refined: ${response.text ?: text}")
+            } catch (error: Exception) {
+                _aiState.value = AiUiState.Error(error.localizedMessage ?: "Voice generation failed.")
             }
         }
     }
 
+    // Real video rendering is intentionally not simulated; the media renderer is a separate milestone.
     fun startExport(resolution: String, format: String) {
-        viewModelScope.launch {
-            _isExporting.value = true
-            _exportProgress.value = 0
-            for (i in 1..100) {
-                kotlinx.coroutines.delay(40)
-                _exportProgress.value = i
-            }
-            _isExporting.value = false
-            navigateTo(AppScreen.DASHBOARD)
-        }
+        _aiState.value = AiUiState.Error("ระบบเรนเดอร์วิดีโอจริงยังอยู่ระหว่างพัฒนา กรุณารอการเชื่อมต่อ Media Renderer ก่อนส่งออก")
     }
 }
